@@ -97,14 +97,59 @@ static int assign_levels(const ib_fabric *f, int *level)
 static char *host_name(const char *desc)
 {
     size_t n = strcspn(desc, " \t");
-    if (n == 0)
-        return NULL;
     char *s = malloc(n + 1);
     if (!s)
         ibt_die("out of memory");
     memcpy(s, desc, n);
     s[n] = '\0';
     return s;
+}
+
+/* Description of a host that is written to Nodes=, or NULL when the peer is not a host, is excluded or
+ * has no name. */
+static const char *listed_desc(const ib_fabric *f, uint32_t peer, const char *exclude)
+{
+    if (peer == IBT_NONE || f->nodes[peer].kind != IB_CA)
+        return NULL;
+    const ib_node *pn = &f->nodes[peer];
+    const char *desc = ib_str(f, pn->name ? pn->name : pn->desc);
+    if ((exclude && strstr(desc, exclude)) || strcspn(desc, " \t") == 0)
+        return NULL;
+    return desc;
+}
+
+static uint32_t listed_hosts(const ib_fabric *f, const ib_node *n, const char *exclude)
+{
+    uint32_t m = 0;
+    for (uint32_t k = 0; k < n->nports; k++) {
+        if (listed_desc(f, f->ports[n->first_port + k].peer_node, exclude))
+            m++;
+    }
+    return m;
+}
+
+/* Slurm rejects a switch with neither nodes nor child switches, so drop the ones that --exclude left
+ * empty, lowest level first so that the spines above them see what remains. */
+static int prune_empty(const ib_fabric *f, int *level, int max_level, const char *exclude)
+{
+    int max = -1;
+    for (int lv = 0; lv <= max_level; lv++) {
+        for (size_t i = 0; i < f->nnodes; i++) {
+            if (level[i] != lv)
+                continue;
+            const ib_node *n = &f->nodes[i];
+            bool keep = listed_hosts(f, n, exclude) > 0;
+            for (uint32_t k = 0; !keep && lv > 0 && k < n->nports; k++) {
+                uint32_t peer = f->ports[n->first_port + k].peer_node;
+                keep = peer != IBT_NONE && f->nodes[peer].kind == IB_SWITCH && level[peer] == lv - 1;
+            }
+            if (keep)
+                max = lv;
+            else
+                level[i] = -1;
+        }
+    }
+    return max;
 }
 
 static void print_leaf_hosts(const ib_fabric *f, const ib_node *n, FILE *out, const char *exclude)
@@ -114,16 +159,9 @@ static void print_leaf_hosts(const ib_fabric *f, const ib_node *n, FILE *out, co
         ibt_die("out of memory");
     size_t m = 0;
     for (uint32_t k = 0; k < n->nports; k++) {
-        uint32_t peer = f->ports[n->first_port + k].peer_node;
-        if (peer == IBT_NONE || f->nodes[peer].kind != IB_CA)
-            continue;
-        const ib_node *pn = &f->nodes[peer];
-        const char *desc = ib_str(f, pn->name ? pn->name : pn->desc);
-        if (exclude && strstr(desc, exclude))
-            continue;
-        char *h = host_name(desc);
-        if (h)
-            hosts[m++] = h;
+        const char *desc = listed_desc(f, f->ports[n->first_port + k].peer_node, exclude);
+        if (desc)
+            hosts[m++] = host_name(desc);
     }
     ib_hostlist_print(out, hosts, m);
     for (size_t i = 0; i < m; i++)
@@ -131,7 +169,7 @@ static void print_leaf_hosts(const ib_fabric *f, const ib_node *n, FILE *out, co
     free(hosts);
 }
 
-static void print_children(const ib_fabric *f, const plan *pl, uint32_t idx, FILE *out)
+static void print_children(const ib_fabric *f, const plan *pl, uint32_t idx, FILE *out, const char *exclude)
 {
     const ib_node *n = &f->nodes[idx];
     const char **kids = malloc((n->nports ? n->nports : 1) * sizeof *kids);
@@ -144,7 +182,7 @@ static void print_children(const ib_fabric *f, const plan *pl, uint32_t idx, FIL
             kids[m++] = pl->names + (size_t)peer * NAME_LEN;
     }
     ib_hostlist_print(out, kids, m);
-    if (count_ports(f, n).hosts > 0)
+    if (listed_hosts(f, n, exclude) > 0)
         fprintf(out, "%s%s%s", m ? "," : "", pl->names + (size_t)idx * NAME_LEN, SPINE_LEAF_SUFFIX);
     free(kids);
 }
@@ -181,7 +219,7 @@ void ib_write_slurm(const ib_fabric *f, FILE *out, const char *exclude)
     if (!pl.level || !pl.names)
         ibt_die("out of memory");
 
-    int max_level = assign_levels(f, pl.level);
+    int max_level = prune_empty(f, pl.level, assign_levels(f, pl.level), exclude);
     if (max_level < 0) {
         fprintf(out, "# no host-facing switches found\n");
     } else {
@@ -194,7 +232,7 @@ void ib_write_slurm(const ib_fabric *f, FILE *out, const char *exclude)
             if (pl.level[i] != lv)
                 continue;
             const ib_node *n = &f->nodes[i];
-            if (lv > 0 && count_ports(f, n).hosts > 0) {
+            if (lv > 0 && listed_hosts(f, n, exclude) > 0) {
                 fprintf(out, "# %s%s = hosts attached to %s\n", pl.names + i * NAME_LEN, SPINE_LEAF_SUFFIX,
                         pl.names + i * NAME_LEN);
                 fprintf(out, "SwitchName=%s%s Nodes=", pl.names + i * NAME_LEN, SPINE_LEAF_SUFFIX);
@@ -206,7 +244,7 @@ void ib_write_slurm(const ib_fabric *f, FILE *out, const char *exclude)
             if (lv == 0)
                 print_leaf_hosts(f, n, out, exclude);
             else
-                print_children(f, &pl, (uint32_t)i, out);
+                print_children(f, &pl, (uint32_t)i, out, exclude);
             fputc('\n', out);
         }
     }
