@@ -894,8 +894,9 @@ static void *progress_main(void *arg)
 }
 
 /* Settles what the chunks could not know alone for ibsim-style input: GUIDs follow file order (per-kind
- * counters, moved by switchguid=/caguid=/rtguid= lines) and node IDs must be unique. */
-static void finalize_named(ib_fabric *f, chunk *chunks, size_t n, wmsg **extra, size_t *nextra)
+ * counters, moved by switchguid=/caguid=/rtguid= lines) and node IDs must be unique. Returns the number of
+ * duplicate IDs; their messages are kept only when `report` is set, as warn() does for a serial parse. */
+static size_t finalize_named(ib_fabric *f, chunk *chunks, size_t n, bool report, wmsg **extra, size_t *nextra)
 {
     uint64_t next[3] = {0x100000, 0x200000, 0x300000};
     uint64_t pending_value[3] = {0, 0, 0};
@@ -928,11 +929,14 @@ static void finalize_named(ib_fabric *f, chunk *chunks, size_t n, wmsg **extra, 
         next[nd->kind] += nd->kind == IB_SWITCH ? 1 : (uint64_t)nd->declared_ports + 1;
     }
 
-    size_t line_base = 0, cap = 0;
+    size_t line_base = 0, cap = 0, dups = 0;
     for (size_t k = 0; k < n; k++) {
         for (size_t i = 0; i < chunks[k].ps.nnamed; i++) {
             size_t node = chunks[k].node_base + chunks[k].ps.named[i].node;
             if (ib_name_add(f, (uint32_t)node) == IBT_NONE)
+                continue;
+            dups++;
+            if (!report)
                 continue;
             ibt_grow((void **)extra, &cap, sizeof **extra, *nextra + 1);
             wmsg *w = &(*extra)[(*nextra)++];
@@ -941,6 +945,7 @@ static void finalize_named(ib_fabric *f, chunk *chunks, size_t n, wmsg **extra, 
         }
         line_base += chunks[k].ps.line;
     }
+    return dups;
 }
 
 static int parse_chunks(ib_fabric *f, const char *buf, size_t len, const ib_parse_opts *opts, unsigned nt)
@@ -1015,18 +1020,18 @@ static int parse_chunks(ib_fabric *f, const char *buf, size_t len, const ib_pars
     }
 
     wmsg *extra = NULL;
-    size_t nextra = 0;
+    size_t nextra = 0, named_dups = 0;
     if (rc == 0 && n > 1) {
         merge_chunks(f, chunks, n);
         if (named_style)
-            finalize_named(f, chunks, n, &extra, &nextra);
+            named_dups = finalize_named(f, chunks, n, !opts->quiet || opts->strict, &extra, &nextra);
         register_guids(f);
-        f->warnings += nextra;
+        f->warnings += named_dups;
     } else {
         for (size_t k = 1; k < n; k++)
             ib_fabric_free(&chunks[k].own);
     }
-    print_warnings(chunks, used, opts, warnings + nextra, extra, nextra);
+    print_warnings(chunks, used, opts, warnings + named_dups, extra, nextra);
     free(extra);
     for (size_t k = 0; k < n; k++) {
         free(chunks[k].ps.events);
