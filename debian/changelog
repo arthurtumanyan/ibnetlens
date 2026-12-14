@@ -1,3 +1,12 @@
+ibnetlens (1.0.2) unstable; urgency=medium
+
+  * -q silences duplicate node ID messages of a threaded ibsim parse.
+  * Slurm output drops leaves and spines emptied by --exclude.
+  * ibnd output marks routers with rtguid=.
+  * diff reports changed adapter port LIDs.
+
+ -- Arthur Tumanyan <arthurtumanyan@gmail.com>  Tue, 15 Dec 2026 01:23:13 +0400
+
 ibnetlens (1.0.1) unstable; urgency=medium
 
   * Fix a possible 16-byte over-read in the SIMD hex parser (found by fuzzing).

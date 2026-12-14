@@ -24,8 +24,8 @@ Needs `build-essential debhelper fakeroot`.
 
 ```
 make deb
-dpkg-deb -I build/pkg/ibnetlens_1.0.1_amd64.deb
-sudo dpkg -i build/pkg/ibnetlens_1.0.1_amd64.deb
+dpkg-deb -I build/pkg/ibnetlens_1.0.2_amd64.deb
+sudo dpkg -i build/pkg/ibnetlens_1.0.2_amd64.deb
 ```
 
 `debian/` is a native source package (`3.0 (native)`). The build runs `make test` (`override_dh_auto_test`),
@@ -38,8 +38,8 @@ Needs `gcc make rpm-build` (and `cpio` for the package test).
 
 ```
 make rpm
-rpm -qpi build/rpm/RPMS/x86_64/ibnetlens-1.0.1-1.*.x86_64.rpm
-sudo dnf install build/rpm/RPMS/x86_64/ibnetlens-1.0.1-1.*.rpm
+rpm -qpi build/rpm/RPMS/x86_64/ibnetlens-1.0.2-1.*.x86_64.rpm
+sudo dnf install build/rpm/RPMS/x86_64/ibnetlens-1.0.2-1.*.rpm
 ```
 
 `packaging/ibnetlens.spec` builds with the distribution's `%optflags` and `%build_ldflags`, runs `make test` in
@@ -64,6 +64,19 @@ COPR can build and host the RPMs. The points below come from the COPR user docum
   14 days, one build per package is kept.
 - `packaging/test-copr.sh` repeats in a clean Fedora container what COPR will do: it builds the source RPM through
   `.copr/Makefile` and rebuilds the binary RPM from it.
+
+## Launchpad PPA
+
+Ubuntu packages are built by Launchpad in `ppa:tumanyan/ibnetlens` from signed source uploads, one per series:
+
+```
+packaging/ppa-build.sh 1.0.2 <upload key fingerprint> build/ppa jammy noble resolute stonking
+packaging/ppa-upload.sh build/ppa
+```
+
+`ppa-build.sh` takes the tree of tag `v<version>`; each series gets the version `<version>~<series>1`. The upload key
+must be registered on the Launchpad account; Launchpad signs the PPA with its own key. Users then run
+`sudo add-apt-repository ppa:tumanyan/ibnetlens` and `sudo apt install ibnetlens`.
 
 ## Testing a package
 

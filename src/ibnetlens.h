@@ -9,7 +9,7 @@
 #include "guidmap.h"
 #include "util.h"
 
-#define IBNETLENS_VERSION "1.0.1"
+#define IBNETLENS_VERSION "1.0.2"
 
 typedef enum { IB_CA = 0, IB_SWITCH = 1, IB_ROUTER = 2 } ib_kind;
 

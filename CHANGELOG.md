@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.2
 
 - `-q` silences the duplicate node ID messages of an ibsim net file parsed with more than one thread, as it already
   did with `-j 1`.
@@ -13,6 +13,7 @@
   instead of hanging it.
 - `SELFTEST_NO_SIM=1` skips the ibsim cross-checks of the self-test; CI sets it, since a umad2sim client can hang
   unkillably on hosted runners and keep its container from exiting.
+- Packaging scripts for the Launchpad PPA (`packaging/ppa-build.sh`, `packaging/ppa-upload.sh`).
 - Packaging self-test reinstalls the rpm through dnf when rpm 6 refuses the unsigned package.
 
 ## 1.0.1
