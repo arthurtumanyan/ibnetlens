@@ -53,19 +53,27 @@ start_sim() {
     nodes=$("$BIN" info -q "$1" | awk '/switches:|adapters:|routers:/ {n += $2} END {print n}')
     sw=$("$BIN" info -q "$1" | awk '/switches:/ {print $2}')
     ports=$("$BIN" info -q "$1" | awk '/port entries:/ {print $3}')
-    "$IBSIM" -s -N $((nodes + 16)) -S $((sw + 16)) -P $((ports + 1024)) "$1" > "$TMP/sim.log" 2>&1 &
+    "$IBSIM" -s -n -N $((nodes + 16)) -S $((sw + 16)) -P $((ports + 1024)) "$1" > "$TMP/sim.log" 2>&1 &
     SIM_PID=$!
     sleep 1.5
+    kill -0 "$SIM_PID" 2>/dev/null && return 0
+    bad "ibsim exited on $(basename "$1"): $(tail -1 "$TMP/sim.log")"
+    stop_sim
+    return 1
 }
 stop_sim() {
     kill "$SIM_PID" 2>/dev/null
     wait "$SIM_PID" 2>/dev/null
     SIM_PID=
 }
-simrun() { LD_PRELOAD=$SO "$@" 2>/dev/null; }
+simrun() {
+    LD_PRELOAD=$SO timeout $LIMIT "$@" 2>/dev/null
+    [ $? -ne 124 ] || printf 'FAIL %s did not finish within %ss\n' "$*" "$LIMIT" >&2
+}
 
 CONFIGS="4 2 3|16 4 8|32 8 16"
-[ -n "${XCHECK_LARGE:-}" ] && CONFIGS="$CONFIGS|250 32 64|250 100 128|254 16 239"
+LIMIT=300
+[ -n "${XCHECK_LARGE:-}" ] && CONFIGS="$CONFIGS|250 32 64|250 100 128|254 16 239" && LIMIT=1200
 OLDIFS=$IFS
 IFS='|'
 set -- $CONFIGS
@@ -73,7 +81,7 @@ IFS=$OLDIFS
 for cfg in "$@"; do
     set -- $cfg
     "$GEN" "$1" "$2" "$3" > "$TMP/in.net"
-    start_sim "$TMP/in.net"
+    start_sim "$TMP/in.net" || continue
     t0=$(date +%s)
     simrun "$DISCOVER" > "$TMP/dump.topo"
     secs=$(($(date +%s) - t0))
@@ -115,7 +123,7 @@ awk '/^Switch/ {sw++; if (sw == 2) print "switchguid=0x500000"}
      /^(Ca|Hca)/ {ca++; if (ca == 6) print "hcaguids=0x900000"; if (ca == 12) print "caguid=0xa00000"}
      {print}' "$TMP/plain.net" > "$TMP/bases.net"
 for net in plain bases; do
-    start_sim "$TMP/$net.net"
+    start_sim "$TMP/$net.net" || continue
     simrun "$DISCOVER" > "$TMP/sim-$net.topo"
     stop_sim
     "$BIN" -F csv-nodes -q "$TMP/$net.net" | tail -n +2 | awk -F, '{print $1","$2}' | sort > "$TMP/guids.ours"
@@ -131,7 +139,7 @@ done
 "$GEN" 4 2 3 > "$TMP/a.net"
 "$GEN" 4 2 2 > "$TMP/b.net"
 for v in a b; do
-    start_sim "$TMP/$v.net"
+    start_sim "$TMP/$v.net" || continue
     simrun "$DISCOVER" --cache "$TMP/$v.cache" > "$TMP/$v.topo"
     stop_sim
 done

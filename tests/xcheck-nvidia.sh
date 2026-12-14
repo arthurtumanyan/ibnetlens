@@ -54,9 +54,13 @@ start_sim() {
     nodes=$("$BIN" info -q "$1" | awk '/switches:|adapters:|routers:/ {n += $2} END {print n}')
     sw=$("$BIN" info -q "$1" | awk '/switches:/ {print $2}')
     ports=$("$BIN" info -q "$1" | awk '/port entries:/ {print $3}')
-    "$IBSIM" -s -N $((nodes + 16)) -S $((sw + 16)) -P $((ports + 1024)) "$1" > "$TMP/sim.log" 2>&1 &
+    "$IBSIM" -s -n -N $((nodes + 16)) -S $((sw + 16)) -P $((ports + 1024)) "$1" > "$TMP/sim.log" 2>&1 &
     SIM_PID=$!
     sleep 1.5
+    kill -0 "$SIM_PID" 2>/dev/null && return 0
+    bad "ibsim exited on $(basename "$1"): $(tail -1 "$TMP/sim.log")"
+    stop_sim
+    return 1
 }
 stop_sim() {
     kill "$SIM_PID" 2>/dev/null
@@ -74,7 +78,7 @@ for cfg in "$@"; do
     set -- $cfg
     name="fat-tree $1x$2x$3"
     "$GEN" "$1" "$2" "$3" > "$TMP/in.net"
-    start_sim "$TMP/in.net"
+    start_sim "$TMP/in.net" || continue
     rm -rf "$TMP/diag"
     mkdir "$TMP/diag"
     LD_PRELOAD=$SO timeout 1200 "$IBDIAGNET" -o "$TMP/diag" --skip all > "$TMP/ibdiagnet.out" 2>&1
