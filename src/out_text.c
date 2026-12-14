@@ -51,7 +51,7 @@ static void write_node_header(const ib_fabric *f, const ib_node *n, FILE *out)
     if (n->kind == IB_SWITCH)
         fprintf(out, "switchguid=0x%" PRIx64 "(%" PRIx64 ")\n", n->guid, n->portguid);
     else
-        fprintf(out, "caguid=0x%" PRIx64 "\n", n->guid);
+        fprintf(out, "%sguid=0x%" PRIx64 "\n", n->kind == IB_ROUTER ? "rt" : "ca", n->guid);
 
     const char *label = n->kind == IB_SWITCH ? "Switch" : n->kind == IB_ROUTER ? "Rt" : "Ca";
     fprintf(out, "%s\t%u \"%c-%016" PRIx64 "\"\t\t# \"%s\"", label, n->declared_ports, kind_letter(n),

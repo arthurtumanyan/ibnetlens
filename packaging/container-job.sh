@@ -43,7 +43,7 @@ if [ -z "$BIN" ]; then
     pkg=$(ls build/pkg/*.deb build/rpm/RPMS/*/*.rpm 2> /dev/null | head -1)
     case "$pkg" in
         *.deb) dpkg -i "$pkg" > /dev/null 2>&1 ;;
-        *.rpm) rpm -i "$pkg" > /dev/null 2>&1 ;;
+        *.rpm) rpm -i "$pkg" > /dev/null 2>&1 || dnf install -y -q "$pkg" > /dev/null 2>&1 ;;
     esac
     BIN=$(command -v ibnetlens)
 fi

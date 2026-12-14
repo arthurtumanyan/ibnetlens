@@ -78,7 +78,8 @@ A switch with at least as many hosts as links to other switches is a leaf and be
 switches list the switches one level below them in `Switches=`. A spine that also serves hosts gets a synthetic
 leaf (`<name>h`) for them, because Slurm does not allow `Nodes=` and `Switches=` on one switch (slurmctld 23.11
 stops with `switch ... has both child switches and nodes`). Host names are the
-first word of the adapter description; `--exclude TEXT` drops adapters that are not compute nodes. Switch names are
+first word of the adapter description; `--exclude TEXT` drops adapters that are not compute nodes, and a switch
+left with no hosts and no child switches is dropped with them, as Slurm rejects it. Switch names are
 `sw<level>n<index>`, and a comment above each line gives the GUID and description. Several top-level switches
 (a two-spine fabric) are emitted as they are.
 

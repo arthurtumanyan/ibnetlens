@@ -112,6 +112,8 @@ static void link_changed(sink *s, const ib_port *x, const ib_fabric *b, const ib
     if (x->speed != y->speed || x->width != y->width)
         emit(s, '~', "link", id, "speed %ux%s -> %ux%s", x->width, ib_speed_name((ib_speed)x->speed), y->width,
              ib_speed_name((ib_speed)y->speed));
+    if (x->lid != y->lid)
+        emit(s, '~', "link", id, "lid %u -> %u", x->lid, y->lid);
 }
 
 static void diff_nodes(const ib_fabric *a, const ib_fabric *b, sink *s)

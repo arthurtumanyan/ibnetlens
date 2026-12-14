@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- `-q` silences the duplicate node ID messages of an ibsim net file parsed with more than one thread, as it already
+  did with `-j 1`.
+- Slurm output leaves out a leaf whose hosts were all removed by `--exclude`, and a spine left without children;
+  slurmctld refused the empty `Nodes=` line they were written with.
+- The ibnd writer marks routers with `rtguid=` like ibnetdiscover; ibsim gave a router written with `caguid=` the
+  GUID 0.
+- `diff` reports a changed adapter port LID.
+- The ibsim cross-checks start ibsim with `-n` and bound every client run, so a stalled simulator fails the run
+  instead of hanging it.
+- `SELFTEST_NO_SIM=1` skips the ibsim cross-checks of the self-test; CI sets it, since a umad2sim client can hang
+  unkillably on hosted runners and keep its container from exiting.
+- Packaging self-test reinstalls the rpm through dnf when rpm 6 refuses the unsigned package.
+
 ## 1.0.1
 
 - Fix a possible 16-byte over-read in the SIMD hex parser. The limit that bounds the vector load was a thread-local
