@@ -101,6 +101,30 @@ same "diff output" "$G/variety-broken.diff" "$TMP/d.diff"
 "$BIN" diff "$G/variety.topo" "$G/variety.topo" > /dev/null
 [ $? -eq 0 ] && ok "diff identical" || bad "diff identical"
 
+sed 's/# lid 21 lmc 0 "core;sw-a/# lid 31 lmc 0 "core;sw-a/' "$G/variety.topo" > "$TMP/lid.topo"
+"$BIN" diff "$G/variety.topo" "$TMP/lid.topo" > "$TMP/lid.diff"
+rc=$?
+[ $rc -eq 1 ] && grep -q 'lid 21 -> 31' "$TMP/lid.diff" && ok "diff reports an adapter LID change" \
+    || bad "diff reports an adapter LID change"
+
+"$BIN" -F ibnd "$G/variety.topo" | grep -B1 '^Rt' | grep -q '^rtguid=' && ok "ibnd writes rtguid= for routers" \
+    || bad "ibnd writes rtguid= for routers"
+
+"$BIN" -F slurm --exclude node3 "$G/ibsim.net" > "$TMP/excl.slurm"
+! grep -q 'Nodes=$' "$TMP/excl.slurm" && ! grep -q 'sw0n02' "$TMP/excl.slurm" \
+    && ok "slurm leaves out a leaf whose hosts are all excluded" || bad "slurm leaves out a leaf whose hosts are all excluded"
+"$BIN" -F slurm --exclude node "$G/ibsim.net" > "$TMP/excl-all.slurm"
+! grep -q '^SwitchName' "$TMP/excl-all.slurm" && ok "slurm leaves out a spine whose leaves all went" \
+    || bad "slurm leaves out a spine whose leaves all went"
+
+"$GEN" 16 4 8 ibsim > "$TMP/dup.net"
+awk '/^(Hca|Ca)/ && !done {print; getline; print; done = 1; exit}' "$TMP/dup.net" > "$TMP/dup.node"
+{ echo; cat "$TMP/dup.node"; } >> "$TMP/dup.net"
+for j in 1 2 4; do
+    "$BIN" info -q -j $j "$TMP/dup.net" > /dev/null 2> "$TMP/dup.err"
+    [ ! -s "$TMP/dup.err" ] && ok "-q silences duplicate node IDs with -j $j" || bad "-q silences duplicate node IDs with -j $j"
+done
+
 "$GEN" 16 8 8 > "$TMP/clean.topo"
 "$BIN" check "$TMP/clean.topo" > /dev/null
 [ $? -eq 0 ] && ok "check clean fabric" || bad "check clean fabric"
