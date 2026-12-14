@@ -23,8 +23,7 @@ for image in "$@"; do
     tag=$(printf '%s' "$image" | tr ':/' '--')-${PLATFORM#linux/}
     echo "=== $image"
     docker pull -q --platform "$PLATFORM" "$image" > /dev/null || status=1
-    docker run --rm --platform "$PLATFORM" -e TAG="$tag" -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
-        -e SELFTEST_SUITE_LIMIT -e SELFTEST_SIM_LIMIT -e SELFTEST_SIM_STALL -v "$ROOT":/src:ro -v "$OUT":/out "$image" sh /src/packaging/container-job.sh \
+    docker run --rm --platform "$PLATFORM" -e TAG="$tag" -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" -e SELFTEST_NO_SIM -v "$ROOT":/src:ro -v "$OUT":/out "$image" sh /src/packaging/container-job.sh \
         || status=1
 done
 

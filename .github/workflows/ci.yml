@@ -27,14 +27,13 @@ jobs:
 
   packages:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      # umad2sim clients sometimes never return on hosted runners; a stalled ibsim suite is cut short and skipped
+      # umad2sim clients can hang unkillably on hosted runners; the ibsim cross-checks run locally only
       - run: packaging/docker-test.sh ubuntu:24.04 fedora:latest
         env:
-          SELFTEST_SIM_LIMIT: 120
-          SELFTEST_SIM_STALL: skip
+          SELFTEST_NO_SIM: 1
       - uses: actions/upload-artifact@v4
         with:
           name: packages

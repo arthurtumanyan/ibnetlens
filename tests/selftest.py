@@ -29,10 +29,9 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LINE = re.compile(r"^(ok|FAIL|skip)\s+(.*)$")
 SUITE_LIMIT = int(os.environ.get("SELFTEST_SUITE_LIMIT", "600"))
-# ibsim suites: their own limit, and "skip" to count a stalled simulator as skipped rather than failed
-# (CI runners where umad2sim clients sometimes never return)
-SIM_LIMIT = int(os.environ.get("SELFTEST_SIM_LIMIT", "0")) or None
-SIM_STALL = os.environ.get("SELFTEST_SIM_STALL", "fail")
+# skip the ibsim suites: on hosted CI runners a umad2sim client can hang in the kernel where no signal reaches
+# it, and the container it runs in then never exits
+NO_SIM = os.environ.get("SELFTEST_NO_SIM", "") not in ("", "0")
 
 
 def sh(cmd, **kw):
@@ -103,7 +102,7 @@ def machine_info(binary, tag, with_hostname):
     return info
 
 
-def run_suite(name, cmd, results, env=None, limit=None, stall="fail"):
+def run_suite(name, cmd, results, env=None, limit=None):
     start = time.time()
     limit = limit or SUITE_LIMIT
     # own session, so a hung simulator or client in the suite can be killed with the script
@@ -123,8 +122,7 @@ def run_suite(name, cmd, results, env=None, limit=None, stall="fail"):
         output = log.read()
     r = subprocess.CompletedProcess(cmd, returncode, output)
     if timed_out:
-        results.append({"suite": name, "status": "skip" if stall == "skip" else "FAIL",
-                        "name": "did not finish within %ds" % limit})
+        results.append({"suite": name, "status": "FAIL", "name": "did not finish within %ds" % limit})
         print("--- %s: processes after %ds ---\n%s---" % (name, limit, ps), flush=True)
     found = 0
     for line in r.stdout.splitlines():
@@ -136,7 +134,7 @@ def run_suite(name, cmd, results, env=None, limit=None, stall="fail"):
         results.append({"suite": name, "status": "ok", "name": "unit tests passed"})
         found += 1
     failed = any(x["status"] == "FAIL" and x["suite"] == name for x in results)
-    if r.returncode != 0 and not failed and not timed_out:
+    if r.returncode != 0 and not failed:
         results.append({"suite": name, "status": "FAIL", "name": "exited with status %d" % r.returncode})
         failed = True
     if failed:
@@ -144,10 +142,7 @@ def run_suite(name, cmd, results, env=None, limit=None, stall="fail"):
         print("--- %s output (tail) ---\n%s\n---" % (name, tail))
     if found == 0 and r.returncode == 0:
         results.append({"suite": name, "status": "skip", "name": "no results reported"})
-    state = "ok" if r.returncode == 0 else "FAILED"
-    if timed_out and stall == "skip" and not failed:
-        state = "stalled, skipped"
-    print("%-22s %.1fs  %s" % (name, time.time() - start, state), flush=True)
+    print("%-22s %.1fs  %s" % (name, time.time() - start, "ok" if r.returncode == 0 else "FAILED"), flush=True)
 
 
 def main():
@@ -192,12 +187,15 @@ def main():
     results = []
     run_suite("golden and behaviour", [os.path.join(ROOT, "tests", "run.sh"), binary, fattree], results)
     run_suite("unit", [os.path.join(ROOT, "build", "test_core")], results)
-    run_suite("real ibnetdiscover", [os.path.join(ROOT, "tests", "xcheck-ibnetdiscover.sh"), binary, fattree], results,
-              env={"XCHECK_LARGE": "1"} if a.large else None, limit=SUITE_LIMIT * 6 if a.large else SIM_LIMIT,
-              stall=SIM_STALL)
-    run_suite("NVIDIA ibdiagnet and ibtopodiff", [os.path.join(ROOT, "tests", "xcheck-nvidia.sh"), binary, fattree], results,
-              env={"XCHECK_LARGE": "1"} if a.large else None, limit=SUITE_LIMIT * 6 if a.large else SIM_LIMIT,
-              stall=SIM_STALL)
+    if NO_SIM:
+        for name in ("real ibnetdiscover", "NVIDIA ibdiagnet and ibtopodiff"):
+            results.append({"suite": name, "status": "skip", "name": "SELFTEST_NO_SIM is set"})
+            print("%-22s skipped (SELFTEST_NO_SIM)" % name, flush=True)
+    else:
+        run_suite("real ibnetdiscover", [os.path.join(ROOT, "tests", "xcheck-ibnetdiscover.sh"), binary, fattree], results,
+                  env={"XCHECK_LARGE": "1"} if a.large else None, limit=SUITE_LIMIT * 6 if a.large else None)
+        run_suite("NVIDIA ibdiagnet and ibtopodiff", [os.path.join(ROOT, "tests", "xcheck-nvidia.sh"), binary, fattree], results,
+                  env={"XCHECK_LARGE": "1"} if a.large else None, limit=SUITE_LIMIT * 6 if a.large else None)
     golden = os.path.join(ROOT, "tests", "golden")
     fixtures = [os.path.join(golden, f) for f in ("ft-medium.topo", "variety.topo", "mixed-spine.net", "ibsim.net")]
     run_suite("real slurmctld", [os.path.join(ROOT, "tests", "xcheck-slurm.sh"), binary] + fixtures, results)

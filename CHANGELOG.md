@@ -11,8 +11,8 @@
 - `diff` reports a changed adapter port LID.
 - The ibsim cross-checks start ibsim with `-n` and bound every client run, so a stalled simulator fails the run
   instead of hanging it.
-- CI cuts an ibsim suite whose simulator stalls short after 120s and counts it as skipped
-  (`SELFTEST_SIM_LIMIT`, `SELFTEST_SIM_STALL`); hosted runners sometimes never answer a umad2sim client.
+- `SELFTEST_NO_SIM=1` skips the ibsim cross-checks of the self-test; CI sets it, since a umad2sim client can hang
+  unkillably on hosted runners and keep its container from exiting.
 - Packaging self-test reinstalls the rpm through dnf when rpm 6 refuses the unsigned package.
 
 ## 1.0.1
